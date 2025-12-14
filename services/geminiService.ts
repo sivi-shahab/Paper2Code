@@ -1,115 +1,57 @@
-import { GoogleGenAI, Type } from "@google/genai";
+import { getAIClient } from "./client";
+import { VisionAgent } from "./agents/VisionAgent";
+import { ArchitectAgent } from "./agents/ArchitectAgent";
+import { ReviewerAgent } from "./agents/ReviewerAgent";
+import { CoderAgent } from "./agents/CoderAgent";
 
-// Helper to init AI. API Key is injected by environment.
-const getAI = () => new GoogleGenAI({ apiKey: process.env.API_KEY });
+// --- Agent Instantiation ---
+const visionAgent = new VisionAgent();
+const architectAgent = new ArchitectAgent();
+const reviewerAgent = new ReviewerAgent();
+const coderAgent = new CoderAgent();
 
-// 1. VISION AGENT: Fast analysis of the paper using Flash
+// --- Public API for App.tsx ---
+
 export const analyzePaperVisuals = async (base64Data: string, mimeType: string) => {
-  const ai = getAI();
-  
-  // Use Flash for fast visual extraction
-  const response = await ai.models.generateContent({
-    model: 'gemini-2.5-flash',
-    contents: {
-      parts: [
-        { inlineData: { mimeType, data: base64Data } },
-        { text: "Analyze this research paper. Extract the core mathematical formulas, algorithm steps, and required data structures. Provide a concise technical summary suitable for a software engineer." }
-      ]
-    }
-  });
-  
-  return response.text;
+  return await visionAgent.analyze(base64Data, mimeType);
 };
 
-// 2. ARCHITECT AGENT: Uses Thinking Mode to plan complex logic
 export const planArchitecture = async (technicalSummary: string) => {
-  const ai = getAI();
-
-  // Use Gemini 3 Pro with Thinking for deep reasoning
-  const response = await ai.models.generateContent({
-    model: 'gemini-3-pro-preview',
-    contents: `You are a Senior Software Architect. Based on this technical summary of a research paper, design a clean, modular Python class structure.
-    
-    Technical Summary:
-    ${technicalSummary}
-    
-    Output a text-based architectural plan. Do not write the full code yet, just the classes, methods, and responsibilities.`,
-    config: {
-      thinkingConfig: { thinkingBudget: 16000 }, // High budget for planning
-    }
-  });
-
-  return response.text;
+  return await architectAgent.plan(technicalSummary);
 };
 
-// 3. REVIEWER AGENT: Uses Search Grounding to check libraries
 export const reviewDependencies = async (architecturePlan: string) => {
-  const ai = getAI();
-
-  // Use Flash with Google Search to find up-to-date libraries
-  const response = await ai.models.generateContent({
-    model: 'gemini-2.5-flash',
-    contents: `Based on this architecture plan, search for the best modern Python libraries to implement it (e.g., PyTorch, NumPy, Scikit-learn, Transformers). Check for any recent deprecations or better alternatives.
-    
-    Architecture Plan:
-    ${architecturePlan}`,
-    config: {
-      tools: [{ googleSearch: {} }]
-    }
-  });
-
-  // Extract grounding metadata if available
-  const chunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
-  const links = chunks
-    .map((chunk: any) => chunk.web?.uri ? { title: chunk.web.title, url: chunk.web.uri } : null)
-    .filter((link: any) => link !== null);
-
-  return {
-    review: response.text,
-    links
-  };
+  return await reviewerAgent.review(architecturePlan);
 };
 
-// 4. CODER AGENT: Writes the final code
 export const generatePythonCode = async (architecturePlan: string, dependencyReview: string) => {
-  const ai = getAI();
-
-  // Gemini 3 Pro for high quality code generation
-  const response = await ai.models.generateContent({
-    model: 'gemini-3-pro-preview',
-    contents: `You are an expert Python Engineer. Write the complete, working Python code based on the Architect's plan and the Reviewer's suggestions.
-    
-    Architect Plan:
-    ${architecturePlan}
-    
-    Reviewer Suggestions:
-    ${dependencyReview}
-    
-    Rules:
-    - Use strict PEP 8 formatting.
-    - Include docstrings.
-    - Use type hinting.
-    - Output ONLY the python code inside a markdown code block.
-    `
-  });
-
-  return response.text;
+  return await coderAgent.generate(architecturePlan, dependencyReview);
 };
 
-// CHATBOT: General assistant
-export const createChatSession = () => {
-  const ai = getAI();
+// --- Chat Capability ---
+
+export const createChatSession = (context?: string) => {
+  const ai = getAIClient();
+  
+  const baseInstruction = "You are a helpful research assistant helping a user understand a paper and the generated code.";
+  
+  // Inject the generated content into the system instruction so the model knows what we are talking about.
+  const systemInstruction = context 
+    ? `${baseInstruction}\n\nHere is the CURRENT CONTEXT (Visual Analysis, Architecture, and Code) generated from the user's paper:\n\n${context}\n\nAnswer the user's questions specifically about this code and design. You can explain the logic, suggest improvements, or help debug it.`
+    : baseInstruction;
+
   return ai.chats.create({
     model: 'gemini-3-pro-preview',
     config: {
-      systemInstruction: "You are a helpful research assistant helping a user understand a paper and the generated code.",
+      systemInstruction: systemInstruction,
     }
   });
 };
 
-// FAST UTILITY: Flash Lite for quick interactions
+// --- Utility ---
+
 export const quickSummarize = async (text: string) => {
-  const ai = getAI();
+  const ai = getAIClient();
   const response = await ai.models.generateContent({
     model: 'gemini-2.5-flash-lite',
     contents: `Summarize this in one sentence: ${text}`

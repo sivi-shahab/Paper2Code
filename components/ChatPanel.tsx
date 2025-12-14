@@ -18,13 +18,17 @@ const ChatPanel: React.FC<ChatPanelProps> = ({ context }) => {
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    // Initialize chat session
-    chatSessionRef.current = createChatSession();
-    if (context && chatSessionRef.current) {
-        // We can't easily inject context into history without a message, 
-        // but we can assume the user will ask about the visible content.
-        // Alternatively, send a hidden system prompt update if API supported it dynamically,
-        // but here we just rely on the session state.
+    // Initialize chat session with the provided context
+    chatSessionRef.current = createChatSession(context);
+
+    // If context is provided (meaning generation is complete), reset the chat
+    // and let the user know the AI has read the code.
+    if (context) {
+        setMessages([{ 
+            role: 'model', 
+            text: 'I have analyzed the generated Python code, architecture plan, and visual summary. You can ask me to explain specific functions, add features, or debug the code!', 
+            timestamp: new Date() 
+        }]);
     }
   }, [context]);
 

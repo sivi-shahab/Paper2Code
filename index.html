@@ -13,10 +13,19 @@
               gray: {
                 750: '#2d3748',
                 850: '#1a202c',
+                900: '#171717',
                 950: '#0d1117',
               },
               cyan: {
                 450: '#0bc5ea',
+              },
+              vscode: {
+                bg: '#1e1e1e',
+                sidebar: '#252526',
+                activity: '#333333',
+                tab: '#1e1e1e',
+                inactiveTab: '#2d2d2d',
+                border: '#3e3e42',
               }
             },
             animation: {
@@ -26,25 +35,66 @@
         },
       }
     </script>
+    <!-- PrismJS for Syntax Highlighting (VS Code Dark Theme) -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" rel="stylesheet" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-python.min.js"></script>
+    
     <style>
       /* Custom scrollbar for code blocks */
       ::-webkit-scrollbar {
-        width: 8px;
-        height: 8px;
+        width: 10px;
+        height: 10px;
       }
       ::-webkit-scrollbar-track {
-        background: #1a202c; 
+        background: #1e1e1e; 
       }
       ::-webkit-scrollbar-thumb {
-        background: #4a5568; 
-        border-radius: 4px;
+        background: #424242; 
+        border-radius: 0px;
       }
       ::-webkit-scrollbar-thumb:hover {
-        background: #718096; 
+        background: #4f4f4f; 
       }
       body {
         background-color: #0d1117;
         color: #e2e8f0;
+      }
+      /* Line Numbers Logic */
+      pre.line-numbers {
+        counter-reset: line;
+      }
+      pre.line-numbers > code {
+        display: block;
+        padding-left: 0;
+      }
+      pre.line-numbers .line-number {
+        display: inline-block;
+        width: 30px;
+        text-align: right;
+        margin-right: 15px;
+        color: #858585;
+        user-select: none;
+        counter-increment: line;
+        font-size: 0.85rem;
+      }
+      pre.line-numbers .line-number::before {
+        content: counter(line);
+      }
+      /* Token colors override to match VS Code better if needed */
+      code[class*="language-"], pre[class*="language-"] {
+        font-family: 'Consolas', 'Monaco', 'Andale Mono', 'Ubuntu Mono', monospace;
+        font-size: 14px;
+        line-height: 1.5;
+        direction: ltr;
+        text-align: left;
+        white-space: pre;
+        word-spacing: normal;
+        word-break: normal;
+        tab-size: 4;
+        hyphens: none;
+        background: #1e1e1e;
+        text-shadow: none;
       }
     </style>
   <script type="importmap">
@@ -54,7 +104,8 @@
     "react": "https://esm.sh/react@^19.2.3",
     "@google/genai": "https://esm.sh/@google/genai@^1.33.0",
     "react-dom/": "https://esm.sh/react-dom@^19.2.3/",
-    "lucide-react": "https://esm.sh/lucide-react@^0.561.0"
+    "lucide-react": "https://esm.sh/lucide-react@^0.561.0",
+    "mermaid": "https://esm.sh/mermaid@11.0.2"
   }
 }
 </script>

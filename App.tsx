@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Upload, FileText, Camera, Play, ArrowRight, Zap, Code } from 'lucide-react';
+import { Upload, FileText, Camera, Play, ArrowRight, Zap, Code, RotateCcw } from 'lucide-react';
 import AgentWorkflow from './components/AgentWorkflow';
 import CodeDisplay from './components/CodeDisplay';
 import ChatPanel from './components/ChatPanel';
@@ -7,10 +7,10 @@ import { AgentStatus, ProcessingState, GeneratedResult } from './types';
 import * as geminiService from './services/geminiService';
 
 const INITIAL_STEPS = [
-  { id: '1', name: 'Vision Agent', description: 'Analyze paper structure & math', status: 'pending', modelUsed: 'gemini-2.5-flash', icon: 'eye', logs: [] },
-  { id: '2', name: 'Architect Agent', description: 'Thinking & System Design', status: 'pending', modelUsed: 'gemini-3-pro-preview', icon: 'brain', logs: [] },
-  { id: '3', name: 'Reviewer Agent', description: 'Check dependencies via Google Search', status: 'pending', modelUsed: 'gemini-2.5-flash', icon: 'search', logs: [] },
-  { id: '4', name: 'Coder Agent', description: 'Generate final Python code', status: 'pending', modelUsed: 'gemini-3-pro-preview', icon: 'code', logs: [] },
+  { id: '1', name: 'Vision Agent', description: 'Visual Extraction (Gemini 2.5 Flash)', status: 'pending', modelUsed: 'gemini-2.5-flash', icon: 'eye', logs: [] },
+  { id: '2', name: 'Architect Agent', description: 'System Design (Gemini 3 Pro + Thinking)', status: 'pending', modelUsed: 'gemini-3-pro-preview', icon: 'brain', logs: [] },
+  { id: '3', name: 'Reviewer Agent', description: 'Library Check (Search Grounding)', status: 'pending', modelUsed: 'gemini-2.5-flash', icon: 'search', logs: [] },
+  { id: '4', name: 'Coder Agent', description: 'Implementation (Gemini 3 Pro)', status: 'pending', modelUsed: 'gemini-3-pro-preview', icon: 'code', logs: [] },
 ] as const;
 
 function App() {
@@ -53,30 +53,46 @@ function App() {
     const base64Data = previewUrl.split(',')[1];
     const mimeType = file.type;
 
+    // Reset workflow visuals before starting if we are in an error or completed state
+    if (state.status === AgentStatus.ERROR || state.status === AgentStatus.COMPLETED) {
+       setState(prev => ({
+         status: AgentStatus.IDLE,
+         currentStepIndex: -1,
+         steps: JSON.parse(JSON.stringify(INITIAL_STEPS)),
+         error: undefined
+       }));
+       setResult(null);
+    }
+
     try {
-      // --- STEP 1: VISION ---
-      updateStep(0, 'active', 'Uploading paper image...');
-      setState(prev => ({ ...prev, status: AgentStatus.ANALYZING_VISUALS }));
+      // --- STEP 1: VISION AGENT ---
+      // Explicitly set logs for step 0 manually to ensure UI updates immediately
+      setState(prev => {
+          const steps = [...prev.steps];
+          steps[0].status = 'active';
+          steps[0].logs = ['Ingesting visual data...'];
+          return { ...prev, status: AgentStatus.ANALYZING_VISUALS, steps, currentStepIndex: 0 };
+      });
       
       const analysis = await geminiService.analyzePaperVisuals(base64Data, mimeType);
-      updateStep(0, 'completed', 'Analysis complete. Extracted core logic.');
+      updateStep(0, 'completed', 'Visual analysis complete.');
       
-      // --- STEP 2: ARCHITECT ---
-      updateStep(1, 'active', 'Thinking Budget: 16k tokens...');
+      // --- STEP 2: ARCHITECT AGENT ---
+      updateStep(1, 'active', 'Designing class hierarchy (Thinking)...');
       setState(prev => ({ ...prev, status: AgentStatus.PLANNING_ARCHITECTURE }));
       
       const plan = await geminiService.planArchitecture(analysis);
-      updateStep(1, 'completed', 'Architecture plan designed.');
+      updateStep(1, 'completed', 'Architecture plan finalized.');
 
-      // --- STEP 3: REVIEWER ---
-      updateStep(2, 'active', 'Searching Google for libraries...');
+      // --- STEP 3: REVIEWER AGENT ---
+      updateStep(2, 'active', 'Verifying libraries via Google Search...');
       setState(prev => ({ ...prev, status: AgentStatus.REVIEWING_DEPENDENCIES }));
       
       const { review, links } = await geminiService.reviewDependencies(plan);
-      updateStep(2, 'completed', `Found ${links.length} relevant resources.`);
+      updateStep(2, 'completed', `Verified ${links.length} external references.`);
 
-      // --- STEP 4: CODER ---
-      updateStep(3, 'active', 'Writing Python code...');
+      // --- STEP 4: CODER AGENT ---
+      updateStep(3, 'active', 'Synthesizing Python code...');
       setState(prev => ({ ...prev, status: AgentStatus.GENERATING_CODE }));
       
       const code = await geminiService.generatePythonCode(plan, review);
@@ -92,12 +108,31 @@ function App() {
       setState(prev => ({ ...prev, status: AgentStatus.COMPLETED }));
 
     } catch (error) {
-      console.error(error);
+      console.error("Agent Workflow Failed:", error);
+      
+      // Find the active step to mark it as error
       const idx = state.currentStepIndex === -1 ? 0 : state.currentStepIndex;
-      updateStep(idx, 'error', 'Agent encountered a critical error.');
-      setState(prev => ({ ...prev, error: 'Process failed. Check console.' }));
+      
+      // Update step UI and GLOBAL STATUS
+      setState(prev => {
+        const newSteps = [...prev.steps];
+        newSteps[idx].status = 'error';
+        newSteps[idx].logs.push('Operation failed.');
+        
+        return { 
+            ...prev, 
+            steps: newSteps,
+            status: AgentStatus.ERROR, // Critical: Update global status so button unlocks
+            error: error instanceof Error ? error.message : 'An unexpected error occurred during processing.' 
+        };
+      });
     }
   };
+
+  // Prepare context for the chat bot
+  const chatContext = result 
+    ? `=== VISUAL ANALYSIS OF PAPER ===\n${result.explanation}\n\n=== ARCHITECTURE PLAN ===\n${result.architecturePlan}\n\n=== GENERATED PYTHON CODE ===\n${result.code}` 
+    : undefined;
 
   return (
     <div className="flex h-screen overflow-hidden bg-gray-950 text-gray-200">
@@ -147,11 +182,11 @@ function App() {
           {/* Action Button */}
           <button
             onClick={runAgents}
-            disabled={!file || state.status !== AgentStatus.IDLE}
+            disabled={!file || (state.status !== AgentStatus.IDLE && state.status !== AgentStatus.ERROR && state.status !== AgentStatus.COMPLETED)}
             className={`w-full py-4 rounded-lg font-bold flex items-center justify-center gap-2 transition-all ${
               !file 
                 ? 'bg-gray-800 text-gray-500 cursor-not-allowed' 
-                : state.status === AgentStatus.IDLE
+                : (state.status === AgentStatus.IDLE || state.status === AgentStatus.ERROR || state.status === AgentStatus.COMPLETED)
                   ? 'bg-cyan-600 hover:bg-cyan-500 text-white shadow-lg shadow-cyan-900/50'
                   : 'bg-gray-800 text-gray-400 cursor-wait'
             }`}
@@ -160,6 +195,16 @@ function App() {
               <>
                 <Play className="w-5 h-5 fill-current" />
                 Start Agent Swarm
+              </>
+            ) : state.status === AgentStatus.ERROR ? (
+              <>
+                <RotateCcw className="w-5 h-5" />
+                Retry
+              </>
+            ) : state.status === AgentStatus.COMPLETED ? (
+              <>
+                <Play className="w-5 h-5 fill-current" />
+                Run Again
               </>
             ) : (
               'Processing...'
@@ -190,7 +235,7 @@ function App() {
 
       {/* RIGHT PANEL: CHAT (Collapsible) */}
       <div className={`transition-all duration-300 border-l border-gray-800 ${showChat ? 'w-[350px]' : 'w-0 overflow-hidden'}`}>
-        <ChatPanel context={result?.code} />
+        <ChatPanel context={chatContext} />
       </div>
 
       {/* Chat Toggle */}
