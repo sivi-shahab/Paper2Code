@@ -1,0 +1,8 @@
+{
+  "name": "Paper2Code Agent",
+  "description": "A multi-agent system that converts research papers into clean Python code using Gemini 3 Pro Thinking and Search Grounding.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ]
+}
